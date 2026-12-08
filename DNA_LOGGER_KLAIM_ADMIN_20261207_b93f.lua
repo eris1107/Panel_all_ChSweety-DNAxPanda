@@ -68,7 +68,7 @@ local sidebar=make("Frame",{Size=UDim2.new(0,155,1,-57),Position=UDim2.fromOffse
 make("UICorner",{CornerRadius=UDim.new(0,8)},sidebar)
 local content=make("Frame",{Size=UDim2.fromOffset(430,380),Position=UDim2.fromOffset(178,55),BackgroundTransparency=1},window)
 local pages={}
-for _,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Log"}) do
+for _,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Log"}) do
     pages[name]=make("Frame",{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},content)
 end
 local hub={screen=screen,alive=true,values={},tearLoaded=false}
@@ -98,9 +98,9 @@ local function show(name)
     for key,page in pairs(pages) do page.Visible=key==name end
     for key,button in pairs(buttons) do button.BackgroundColor3=key==name and purple or soft end
 end
-for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Log"}) do
+for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Log"}) do
     local destination=name
-    local button=make("TextButton",{Size=UDim2.new(1,-12,0,30),Position=UDim2.fromOffset(6,8+(index-1)*35),Text=name,TextSize=13,Font=Enum.Font.Gotham,TextColor3=white,BackgroundColor3=soft,BorderSizePixel=0},sidebar)
+    local button=make("TextButton",{Size=UDim2.new(1,-12,0,26),Position=UDim2.fromOffset(6,8+(index-1)*30),Text=name,TextSize=13,Font=Enum.Font.Gotham,TextColor3=white,BackgroundColor3=soft,BorderSizePixel=0},sidebar)
     make("UICorner",{CornerRadius=UDim.new(0,6)},button)
     buttons[name]=button
     button.Activated:Connect(licenseGuard.guard(function() show(destination) end))
@@ -311,7 +311,9 @@ render=game:GetService("RunService").RenderStepped:Connect(function()
 end)
 
 end
-local radarLauncher=make("TextButton",{Text="BUKA PENGINGAT RADAR",Position=UDim2.fromOffset(8,352),Size=UDim2.fromOffset(414,28),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Utama)
+label(pages.Radar,"PENGINGAT RADAR",8,30)
+label(pages.Radar,"Buka pengingat, lalu aktifkan radar game secara manual. Posisi hasil scan tersimpan sampai kamu hapus atau tutup pengingat. Catatan lama bukan jaminan bola sekarang aman.",48,100)
+local radarLauncher=make("TextButton",{Text="BUKA PENGINGAT RADAR",Position=UDim2.fromOffset(8,160),Size=UDim2.fromOffset(414,36),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Radar)
 radarLauncher.Activated:Connect(licenseGuard.guard(function()
  if hub.stopRadar then hub.log("RADAR","Radar sudah berjalan. Gunakan panel atau tombol kecil RADAR.");return end
  local ok,err=pcall(startRadarReminder)
