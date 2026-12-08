@@ -108,7 +108,7 @@ for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection"
 end
 local stopAll=make("TextButton",{Size=UDim2.new(1,-12,0,36),Position=UDim2.new(0,6,1,-44),Text="STOP SEMUA",TextSize=13,BackgroundColor3=Color3.fromRGB(133,42,66),TextColor3=white},sidebar)
 local function stopModules()
- for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear","stopRadar","stopMiningVisual","stopSpectator"}) do
+ for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear","stopRadar","stopMiningVisual","stopSpectator","stopMiningNotification"}) do
   if type(hub[name])=="function" then pcall(hub[name]) end
  end
  hub.log("HUB","STOP semua diminta. Tunggu proses berhenti sebelum mulai lagi.")
@@ -475,7 +475,103 @@ end)
 
 end
 label(pages.Radar,"PENGINGAT RADAR",8,30)
-label(pages.Radar,"Buka pengingat, lalu aktifkan radar game secara manual. Posisi hasil scan tersimpan sampai kamu hapus atau tutup pengingat. Catatan lama bukan jaminan bola sekarang aman.",48,100)
+label(pages.Radar,"Scan radar tetap manual. Posisi lama bukan jaminan aman. Notifikasi Mining Game menyimpan jumlah batu awal sampai panel bola ditutup.",48,58)
+-- Mining reminder: observes UI text only; no synthetic input or remotes.
+do
+local enabled=false
+local playerGui=player:WaitForChild('PlayerGui')
+local miningCount=nil
+local miningOpen=false
+local elapsed=0
+local links={}
+local function openMining()
+ local g=playerGui:FindFirstChild('MiningGame')
+ local m=g and g:FindFirstChild('MainFrame')
+ if not m or not m:IsA('GuiObject') then return nil end
+ local a=m
+ while a and a~=playerGui do
+  if a:IsA('GuiObject') and not a.Visible then return nil end
+  if a:IsA('ScreenGui') and not a.Enabled then return nil end
+  a=a.Parent
+ end
+ return m
+end
+local reminder=make('TextLabel',{Name='DNAMiningCountReminder',AnchorPoint=Vector2.new(0,0),Size=UDim2.fromOffset(180,52),Position=UDim2.new(1,-190,.45,0),BackgroundColor3=soft,BackgroundTransparency=.1,TextColor3=white,TextSize=14,TextWrapped=true,Visible=false,Active=false,ZIndex=15},screen)
+make('UICorner',{CornerRadius=UDim.new(0,8)},reminder)
+local control=make('TextButton',{Name='MiningNotificationToggle',Text='Notifikasi Mining Game: OFF',Position=UDim2.fromOffset(8,112),Size=UDim2.fromOffset(414,36),BackgroundColor3=soft,TextColor3=white,TextSize=13},pages.Radar)
+local function isVisible(o)
+ local a=o
+ while a and a~=playerGui do
+  if a:IsA('GuiObject') and not a.Visible then return false end
+  if a:IsA('ScreenGui') and not a.Enabled then return false end
+  a=a.Parent
+ end
+ return a==playerGui
+end
+local function observe(o)
+ if not enabled or not licenseGuard.allowed() then return end
+ if not (o:IsA('TextLabel') or o:IsA('TextButton') or o:IsA('TextBox')) then return end
+ if o:IsDescendantOf(screen) or not isVisible(o) then return end
+ local s=o.Text:lower()
+ local count=s:match('(%d+)%s+items?%s+detected%s+in%s+the%s+wall')
+ if count then
+  local n=tonumber(count)
+  if n and n>0 and n<100 then miningCount=n end
+ end
+end
+local function disconnectObservers()
+ for _,c in ipairs(links) do c:Disconnect() end
+ links={}
+end
+local function stopNotification()
+ enabled=false;disconnectObservers();miningCount=nil;miningOpen=false
+ reminder.Visible=false
+ control.Text='Notifikasi Mining Game: OFF'
+ control.BackgroundColor3=soft
+end
+local function watch(o)
+ if o:IsA('TextLabel') or o:IsA('TextButton') or o:IsA('TextBox') then
+  if o:IsDescendantOf(screen) then return end
+  table.insert(links,o:GetPropertyChangedSignal('Text'):Connect(function() observe(o) end))
+  observe(o)
+ end
+end
+local function startNotification()
+ enabled=true;miningCount=nil;miningOpen=openMining()~=nil
+ control.Text='Notifikasi Mining Game: ON';control.BackgroundColor3=purple
+ table.insert(links,playerGui.DescendantAdded:Connect(watch))
+ for _,o in ipairs(playerGui:GetDescendants()) do watch(o) end
+ table.insert(links,game:GetService('RunService').Heartbeat:Connect(function(dt)
+  elapsed=elapsed+dt;if elapsed<.2 then return end;elapsed=0
+  if not hub.alive or not licenseGuard.allowed() then stopNotification();return end
+  local m=openMining()
+  local opened=m~=nil
+  if miningOpen and not opened then miningCount=nil end
+  miningOpen=opened
+  reminder.Visible=opened and enabled
+  if not opened then return end
+  reminder.Text=miningCount and ('Jumlah batu awal: '..miningCount) or 'Jumlah batu: belum terbaca'
+  local camera=workspace.CurrentCamera
+  if camera then
+   local viewport=camera.ViewportSize
+   local inset=game:GetService('GuiService'):GetGuiInset()
+   local topOffset=screen.IgnoreGuiInset and 0 or inset.Y
+   local origin=m.AbsolutePosition
+   local size=m.AbsoluteSize
+   -- Prefer right of the entire visible mining panel, clamped to viewport.
+   local x=math.max(8,math.min(viewport.X-188,origin.X+size.X+12))
+   local y=math.max(8,math.min(viewport.Y-topOffset-60,origin.Y+size.Y*.45))
+   reminder.Position=UDim2.fromOffset(x,y)
+  end
+ end))
+end
+control.Activated:Connect(licenseGuard.guard(function()
+ if enabled then stopNotification() else startNotification() end
+end))
+hub.stopMiningNotification=stopNotification
+screen.Destroying:Connect(function() disconnectObservers() end)
+end
+
 local radarLauncher=make("TextButton",{Text="AKTIFKAN PENGINGAT RADAR",Position=UDim2.fromOffset(8,160),Size=UDim2.fromOffset(414,36),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Radar)
 radarLauncher.Activated:Connect(licenseGuard.guard(function()
  if hub.stopRadar then hub.log("RADAR","Radar sudah berjalan. Kontrol ada di menu Radar.");return end
