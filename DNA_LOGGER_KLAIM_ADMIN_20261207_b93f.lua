@@ -6588,14 +6588,15 @@ confirmBox.ZIndex=confirmMask.ZIndex+1
 local loginButton=button("LOGIN",12,190,110)
 local registerButton=button("REGISTER",134,190,110)
 local logoutButton=button("LOGOUT",256,190,112)
-local accountLabel=label("Belum login. Gunakan email akun SALINAN Web DNA uji.",12,232,356,67)
+local rememberButton=button("INGAT SAYA: OFF",12,228,356)
+local accountLabel=label("Belum login.",12,266,356,40)
 local codeBox=box("Kode aktivasi BARU dari admin (opsional)",12,309,356)
 local claimButton=button("KLAIM SEKALI",12,350,172)
 local refreshButton=button("PERIKSA AKSES",196,350,172)
 local featureButton=button("BUKA DNA GABUNGAN UJI",12,391,356)
 local setupLoggerButton=button("SIAPKAN URL LOGGER UJI",12,431,356)
 local statusLabel=label("Server lokal harus tetap berjalan. Login akan menggantikan sesi akun yang sama di tempat lain.",12,471,356,49)
-label("X logout. Antrean tidak dibuang; koneksi/kirim tetap manual. Token sesi hanya di RAM.",12,528,356,27,10)
+label("Ingat saya menyimpan token di perangkat. Hanya perangkat pribadi. LOGOUT menghapusnya.",12,528,356,27,10)
 local alive,busy=true,false
 local generation=0
 local token,account,license=nil,nil,nil
@@ -6655,7 +6656,34 @@ local function api(path,method,data,bearer)
  if not decoded or type(value)~="table" then return 0,{error="Respons bukan JSON salinan Web DNA. Periksa koneksi HTTPS ke web DNA."} end
  return code,value
 end
-local function clearSession()
+local remember=false
+local remembered=nil
+local cachePath="dna_remember_prod_r"..tostring(player.UserId)..".json"
+local function forgetRemembered()
+ remembered=nil
+ if type(delfile)=="function" then pcall(delfile,cachePath) end
+ if type(writefile)=="function" then pcall(writefile,cachePath,"{}") end
+end
+local function saveRemembered()
+ if not remember or not token or not account then return false end
+ local data={app=APP,email=account.username,token=token,roblox=player.UserId}
+ local ok=pcall(function() writefile(cachePath,JSON:JSONEncode(data)) end)
+ if ok then remembered=data end
+ return ok
+end
+if type(readfile)=="function" and type(writefile)=="function" then
+ local ok,data=pcall(function()
+  local raw=readfile(cachePath)
+  if #raw>4096 then return nil end
+  return JSON:JSONDecode(raw)
+ end)
+ if ok and type(data)=="table" and data.app==APP and data.roblox==player.UserId and type(data.email)=="string" and #data.email<=254 and type(data.token)=="string" and #data.token>=20 and #data.token<=128 then
+  remembered=data;remember=true;userBox.Text=data.email
+  rememberButton.Text="INGAT SAYA: ON"
+ end
+end
+local function clearSession(preserveRemembered)
+ if not preserveRemembered then forgetRemembered() end
  licenseGuard.retire();licenseGuard.lastConfirmed=0;panel.Visible=true
  token=nil;account=nil;license=nil;networkFault=false
  clearPasswords();codeBox.Text=""
@@ -6750,8 +6778,34 @@ connect(showPasswordButton.Activated,function()
  if token or busy then return end
  passwordShown=not passwordShown;updatePasswordMasks()
 end)
+connect(rememberButton.Activated,function()
+ if busy then return end
+ if not remember and (type(writefile)~="function" or type(readfile)~="function") then show("Penyimpanan perangkat tidak tersedia; gunakan login biasa.");return end
+ remember=not remember
+ rememberButton.Text=remember and "INGAT SAYA: ON" or "INGAT SAYA: OFF"
+ if not remember then forgetRemembered() elseif token and account then
+  if not saveRemembered() then show("Token gagal disimpan. Login tetap aktif hanya di sesi ini.");return end
+ end
+ show(remember and "Hanya perangkat pribadi: token tersimpan bisa dipakai orang/script lain yang dapat membaca file. Password tidak disimpan." or "Login tersimpan dihapus dari cache aplikasi.")
+end)
 local function submit(registering)
  if token or busy then return end
+ if not registering and remember and remembered and passwordBox.Text=="" and userBox.Text:lower():match("^%s*(.-)%s*$")==remembered.email then
+  local saved=remembered.token
+  run(function(current)
+   show("Memeriksa sesi tersimpan ke server...")
+   local code,data=api("/api/client/access","GET",nil,saved)
+   if not current() then return end
+   if code==200 then
+    if install(data) then
+     if account.username~=remembered.email then clearSession();show("Identitas sesi tidak cocok. Login ulang.");return end
+     token=saved;show("Login tersimpan berhasil. Akses tetap mengikuti lisensi voucher.")
+    end
+   elseif code==401 then clearSession();show("Sesi tersimpan berakhir/dicabut. Isi password lalu LOGIN kembali.")
+   else failure(code,data) end
+  end)
+  return
+ end
  local name=userBox.Text:gsub("^%s+",""):gsub("%s+$","")
  local password=passwordBox.Text
  if name=="" or password=="" then show("Isi email dan password akun Web DNA produksi.");return end
@@ -6786,7 +6840,10 @@ local function submit(registering)
   if code~=200 then failure(code,data);return end
   if type(data.token)~="string" or #data.token<20 or #data.token>128 then networkFault=true;show("Token login tidak valid. Fitur tidak dibuka.");return end
   token=data.token;data.token=nil
-  if install(data) then show("Login berhasil. "..(license.active==true and "Lisensi AKTIF. Tekan BUKA DNA GABUNGAN UJI." or "Lisensi belum aktif / sudah habis / dicabut. Klaim kode BARU bila disediakan admin.")) end
+  if install(data) then
+   if remember and not saveRemembered() then show("Login berhasil tetapi token gagal disimpan di perangkat.");return end
+   if not remember then forgetRemembered() end
+   show("Login berhasil. "..(license.active==true and "Lisensi AKTIF. Tekan BUKA DNA GABUNGAN UJI." or "Lisensi belum aktif / sudah habis / dicabut. Klaim kode BARU bila disediakan admin.")) end
  end)
 end
 connect(loginButton.Activated,function() submit(false) end)
@@ -6871,10 +6928,11 @@ local function close()
  end
  alive=false;generation=generation+1
  local saved=token
- clearSession()
+ local preserve=remember and remembered and remembered.token==saved
+ clearSession(preserve)
  for _,c in ipairs(links) do c:Disconnect() end
  if screen.Parent then screen:Destroy() end
- if saved then task.spawn(function() api("/api/client/logout","POST",{},saved) end) end
+ if saved and not preserve then task.spawn(function() api("/api/client/logout","POST",{},saved) end) end
 end
 connect(closeButton.Activated,close)
 task.spawn(function()
