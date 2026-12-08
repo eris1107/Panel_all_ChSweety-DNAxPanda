@@ -6660,7 +6660,12 @@ local function failure(code,data)
   clearSession()
   show("Sesi tidak berlaku atau digantikan login lain. Login kembali jika diperlukan.")
  else
-  if code==0 or code>=500 then networkFault=true end
+  if code==0 or code>=500 then
+   if os.clock()-licenseGuard.lastConfirmed>30 then networkFault=true end
+   show("Koneksi sementara terganggu. Login tetap disimpan; akses dijeda jika konfirmasi terakhir melewati 30 detik.")
+   return
+  end
+  networkFault=true
   show(type(data.error)=="string" and data.error or ("Permintaan ditolak, HTTP "..tostring(code)))
  end
 end
@@ -6685,7 +6690,8 @@ local function run(fn)
  render()
  task.delay(10,function()
   if alive and busy and generation==mine then
-   networkFault=true;show("Respons belum selesai setelah 10 detik. Akses dianggap terkunci. Tunggu atau tutup dengan X.");render()
+   if os.clock()-licenseGuard.lastConfirmed>30 then networkFault=true end
+   show("Respons masih menunggu. Login tidak dihapus. Akses dijeda setelah 30 detik tanpa konfirmasi server.");render()
   end
  end)
  task.spawn(function()
@@ -6941,7 +6947,7 @@ connect(setupLoggerButton.Activated,function()
 end)
 
 guardValid=function()
- return alive and screen.Parent~=nil and token~=nil and account~=nil and license~=nil and license.active==true and not networkFault and os.clock()-licenseGuard.lastConfirmed<=8
+ return alive and screen.Parent~=nil and token~=nil and account~=nil and license~=nil and license.active==true and not networkFault and os.clock()-licenseGuard.lastConfirmed<=30
 end
 local accountToggle=Instance.new("TextButton")
 accountToggle.Name="DNAAccountBadge";accountToggle.Text="DNA";accountToggle.Size=UDim2.fromOffset(44,34);accountToggle.Position=UDim2.new(1,-64,0,68)
@@ -6956,7 +6962,11 @@ task.spawn(function()
     licenseGuard.hooks=nil;panel.Visible=true;show("Panel gabungan ditutup. Akun masih login; LOGOUT untuk mengakhiri sesi.")
    elseif not licenseGuard.allowed() then
     licenseGuard.retire();panel.Visible=true
-    show("AKSES TERKUNCI. Koneksi dan aktivitas dihentikan; panel disembunyikan. Antrean tetap disimpan. Login/aktifkan akun asal untuk memulihkan secara manual.")
+    if token and license and license.active==true then
+     show("AKTIVITAS DIJEDA, bukan logout. Konfirmasi akses belum tersedia. Login dan antrean tetap disimpan. Setelah koneksi pulih, periksa status lalu buka fitur kembali; koneksi/kirim mulai manual.")
+    else
+     show("AKSES TERKUNCI. Sesi atau lisensi tidak berlaku. Aktivitas dihentikan; antrean tetap disimpan. Periksa akun asal.")
+    end
    end
   end
  end
