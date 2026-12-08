@@ -697,7 +697,6 @@ local destinations = {
     {"Cuci Ikan", 670.726, 1900.824, -5556.848},
     {"Tambang Kamboja", 59.379, 678.097, -5684.315},
     {"Cloudstone Temple", 194.129, 679.027, -5663.917}
-    {"Tempat Crafting", 5372.970, -1062.071, -1.596}
     
     }
 local areaPage = pages["Teleport Area"]
@@ -1693,16 +1692,18 @@ beginTrip=function(cause,manualOnly)
     if not here or not prompt.Enabled or (character.HumanoidRootPart.Position-here).Magnitude>prompt.MaxActivationDistance then break end
    until os.clock()>=holdEnd
    releasePrompt()
-   local confirmedBy=os.clock()+8
-   while not current.confirmed and os.clock()<confirmedBy do waitSafe(current,0.1) end
+   say("Menunggu notifikasi Found baru milikmu. Belum pulang; STOP untuk membatalkan atau gunakan PULANG MANUAL.")
+   while not current.confirmed do waitSafe(current,0.1) end
    current.collecting=false
    if not current.confirmed then error("Pengambilan belum terkonfirmasi Found milikmu; tidak dianggap berhasil",0) end
    say("Found milikmu terkonfirmasi. Menunggu kamera siap untuk pulang...")
   end)
   releasePrompt();current.collecting=false
   if target and not manualOnly then ignored[target]=os.clock()+60 end
-  -- A deliberate STOP, death or respawn never causes a late teleport/resume.
-  if valid(current) then
+  -- Collection returns only after fresh local-player confirmation.
+  -- Manual screening retains its original return behavior.
+  -- STOP, death or respawn never causes a late teleport/resume.
+  if valid(current) and (manualOnly or current.confirmed) then
    local waitUntil=os.clock()+20
    while valid(current) and W.CurrentCamera and W.CurrentCamera.CameraType==Enum.CameraType.Scriptable and os.clock()<waitUntil do task.wait(0.2) end
    if valid(current) then
