@@ -337,8 +337,8 @@ toggle = button("OFF",100,42,100,function()
     toggle.Text = "ON"
     selectPlayer(candidates()[1])
 end)
-button("Previous",12,84,90,function() step(-1) end)
-button("Next",292,84,90,function() step(1) end)
+button("Back (B)",12,84,90,function() step(-1) end)
+button("Next (N)",292,84,90,function() step(1) end)
 nameLabel.Position = UDim2.fromOffset(108,78)
 nameLabel.Size = UDim2.fromOffset(178,42)
 button("Zoom +",32,133,110,function() if enabled then distance=math.max(2,distance-4); zoom() end end)
@@ -348,7 +348,16 @@ local function cleanup()
     for _, c in ipairs(connections) do c:Disconnect() end
 end
 hub.stopSpectator = stop
-label("Scroll atas: zoom in | bawah: zoom out",10,178,280,42)
+table.insert(connections,UIS.InputBegan:Connect(function(input, processed)
+    if processed or UIS:GetFocusedTextBox() then return end
+    if not enabled or not licenseGuard.allowed() then return end
+    if input.KeyCode == Enum.KeyCode.N then
+        step(1)
+    elseif input.KeyCode == Enum.KeyCode.B then
+        step(-1)
+    end
+end))
+label("N: Next | B: Back\nScroll atas: zoom in | bawah: zoom out",10,178,280,42)
 table.insert(connections,UIS.InputChanged:Connect(function(input)
     if not enabled or not licenseGuard.allowed() then return end
     if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
