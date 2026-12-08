@@ -68,7 +68,7 @@ local sidebar=make("Frame",{Size=UDim2.new(0,155,1,-57),Position=UDim2.fromOffse
 make("UICorner",{CornerRadius=UDim.new(0,8)},sidebar)
 local content=make("Frame",{Size=UDim2.fromOffset(430,380),Position=UDim2.fromOffset(178,55),BackgroundTransparency=1},window)
 local pages={}
-for _,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Tambang","Log"}) do
+for _,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Tambang","Spectator","Log"}) do
     pages[name]=make("Frame",{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},content)
 end
 local hub={screen=screen,alive=true,values={},tearLoaded=false}
@@ -99,16 +99,16 @@ local function show(name)
     for key,page in pairs(pages) do page.Visible=key==name end
     for key,button in pairs(buttons) do button.BackgroundColor3=key==name and purple or soft end
 end
-for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Tambang","Log"}) do
+for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Tambang","Spectator","Log"}) do
     local destination=name
-    local button=make("TextButton",{Size=UDim2.new(1,-12,0,24),Position=UDim2.fromOffset(6,8+(index-1)*28),Text=name,TextSize=13,Font=Enum.Font.Gotham,TextColor3=white,BackgroundColor3=soft,BorderSizePixel=0},sidebar)
+    local button=make("TextButton",{Size=UDim2.new(1,-12,0,24),Position=UDim2.fromOffset(6,8+(index-1)*26),Text=name,TextSize=13,Font=Enum.Font.Gotham,TextColor3=white,BackgroundColor3=soft,BorderSizePixel=0},sidebar)
     make("UICorner",{CornerRadius=UDim.new(0,6)},button)
     buttons[name]=button
     button.Activated:Connect(licenseGuard.guard(function() show(destination) end))
 end
 local stopAll=make("TextButton",{Size=UDim2.new(1,-12,0,36),Position=UDim2.new(0,6,1,-44),Text="STOP SEMUA",TextSize=13,BackgroundColor3=Color3.fromRGB(133,42,66),TextColor3=white},sidebar)
 local function stopModules()
- for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear","stopRadar","stopMiningVisual"}) do
+ for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear","stopRadar","stopMiningVisual","stopSpectator"}) do
   if type(hub[name])=="function" then pcall(hub[name]) end
  end
  hub.log("HUB","STOP semua diminta. Tunggu proses berhenti sebelum mulai lagi.")
@@ -220,6 +220,160 @@ end))
 local function label(parent,text,y,height)
     return make("TextLabel",{Position=UDim2.fromOffset(8,y),Size=UDim2.new(1,-16,0,height),BackgroundTransparency=1,Text=text,TextColor3=white,TextSize=14,TextWrapped=true,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},parent)
 end
+-- DNA Spectator standalone v1
+-- Camera/UI only. No logger, license, remote calls or gameplay input.
+-- Runtime in Fish It has not been verified.
+do
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local me = Players.LocalPlayer
+local gui = pages.Spectator
+local function make(kind, properties, parent)
+    local object = Instance.new(kind)
+    for key, value in pairs(properties) do object[key] = value end
+    object.Parent = parent
+    return object
+end
+local panel = make("Frame", {Size=UDim2.new(1,-16,0,240), Position=UDim2.fromOffset(8,8), BackgroundColor3=Color3.fromRGB(24,24,34)}, gui)
+make("UICorner", {CornerRadius=UDim.new(0,10)}, panel)
+local function label(text, x, y, w, h)
+    return make("TextLabel", {Text=text, Position=UDim2.fromOffset(x,y), Size=UDim2.fromOffset(w,h), BackgroundTransparency=1, TextColor3=Color3.new(1,1,1), TextSize=15, TextWrapped=true}, panel)
+end
+local function button(text, x, y, w, callback)
+    local b = make("TextButton", {Text=text, Position=UDim2.fromOffset(x,y), Size=UDim2.fromOffset(w,30), BackgroundColor3=Color3.fromRGB(100,65,165), TextColor3=Color3.new(1,1,1), TextSize=15}, panel)
+    make("UICorner", {CornerRadius=UDim.new(0,6)}, b)
+    b.Activated:Connect(licenseGuard.guard(callback))
+    return b
+end
+label("DNA · SPECTATOR",10,6,240,28)
+local nameLabel = label("Spectator OFF",10,78,280,42)
+local enabled = false
+local selected = nil
+local distance = 16
+local saved = nil
+local toggle
+local targetConnection
+local connections = {}
+local function candidates()
+    local list = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= me then table.insert(list,p) end
+    end
+    table.sort(list,function(a,b) return a.UserId < b.UserId end)
+    return list
+end
+local function restore()
+    local camera = workspace.CurrentCamera
+    if saved then
+        me.CameraMinZoomDistance = 0.5
+        me.CameraMaxZoomDistance = saved.max
+        me.CameraMinZoomDistance = saved.min
+        me.CameraMode = saved.mode
+        if camera then
+            camera.CameraType = saved.kind
+            local own = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+            camera.CameraSubject = own or saved.subject
+        end
+        saved = nil
+    end
+end
+local function zoom()
+    me.CameraMinZoomDistance = 0.5
+    me.CameraMaxZoomDistance = distance
+    me.CameraMinZoomDistance = distance
+end
+local function follow()
+    if not enabled then return end
+    local camera = workspace.CurrentCamera
+    local humanoid = selected and selected.Character and selected.Character:FindFirstChildOfClass("Humanoid")
+    if selected then
+        nameLabel.Text = selected.DisplayName .. " (@" .. selected.Name .. ")" .. (humanoid and "" or " · karakter belum tersedia")
+    else
+        nameLabel.Text = "Belum ada pemain lain"
+    end
+    if camera and humanoid then
+        me.CameraMode = Enum.CameraMode.Classic
+        camera.CameraType = Enum.CameraType.Custom
+        camera.CameraSubject = humanoid
+        zoom()
+    elseif camera then
+        local own = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+        if own then camera.CameraSubject = own end
+    end
+end
+local function selectPlayer(p)
+    if targetConnection then targetConnection:Disconnect(); targetConnection=nil end
+    selected = p
+    if p then
+        targetConnection = p.CharacterAdded:Connect(function(character)
+            character:WaitForChild("Humanoid",10)
+            if enabled and selected == p then follow() end
+        end)
+    end
+    follow()
+end
+local function step(direction)
+    if not enabled then return end
+    local list = candidates()
+    if #list == 0 then selectPlayer(nil); return end
+    local index = table.find(list,selected)
+    if not index then selectPlayer(list[1]); return end
+    selectPlayer(list[((index-1+direction) % #list)+1])
+end
+local function stop()
+    enabled = false
+    if targetConnection then targetConnection:Disconnect(); targetConnection=nil end
+    selected = nil
+    restore()
+    toggle.Text = "OFF"
+    nameLabel.Text = "Spectator OFF"
+end
+toggle = button("OFF",100,42,100,function()
+    if enabled then stop(); return end
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    saved = {min=me.CameraMinZoomDistance,max=me.CameraMaxZoomDistance,mode=me.CameraMode,kind=camera.CameraType,subject=camera.CameraSubject}
+    enabled = true
+    toggle.Text = "ON"
+    selectPlayer(candidates()[1])
+end)
+button("Previous",12,84,90,function() step(-1) end)
+button("Next",292,84,90,function() step(1) end)
+nameLabel.Position = UDim2.fromOffset(108,78)
+nameLabel.Size = UDim2.fromOffset(178,42)
+button("Zoom +",32,133,110,function() if enabled then distance=math.max(2,distance-4); zoom() end end)
+button("Zoom -",158,133,110,function() if enabled then distance=math.min(100,distance+4); zoom() end end)
+local function cleanup()
+    stop()
+    for _, c in ipairs(connections) do c:Disconnect() end
+end
+hub.stopSpectator = stop
+label("Scroll atas: zoom in | bawah: zoom out",10,178,280,42)
+table.insert(connections,UIS.InputChanged:Connect(function(input)
+    if not enabled or not licenseGuard.allowed() then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+    if UIS:GetFocusedTextBox() then return end
+    distance = math.clamp(distance - input.Position.Z * 4,2,100)
+    zoom()
+end))
+table.insert(connections,Players.PlayerRemoving:Connect(function(p)
+    if enabled and selected == p then
+        local nextPlayer
+        for _, candidate in ipairs(candidates()) do if candidate ~= p then nextPlayer=candidate; break end end
+        selectPlayer(nextPlayer)
+    end
+end))
+table.insert(connections,Players.PlayerAdded:Connect(function()
+    if enabled and not selected then selectPlayer(candidates()[1]) end
+end))
+table.insert(connections,workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(follow))
+table.insert(connections,me.CharacterAdded:Connect(function(character)
+    character:WaitForChild("Humanoid",10)
+    if enabled then follow() end
+end))
+screen.Destroying:Connect(cleanup)
+end
+
 label(pages.Utama,"DNA by Panda | Hub V1",8,30)
 label(pages.Utama,"Auto Perfection\nCharge ambang 0.999, auto reel, delay 0–10 detik, jeda cutscene berbasis kamera. Tetap menggunakan input mouse PC.",48,90)
 label(pages.Utama,"Auto Anomaly\nAUTO awalnya OFF. Saat ON: jeda aktivitas, simpan posisi, cari Tear, Inspect sesuai durasi prompt, konfirmasi Found milikmu, lalu pulang.",145,100)
