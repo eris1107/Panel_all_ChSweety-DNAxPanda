@@ -6547,10 +6547,18 @@ passwordMask.Position=UDim2.fromOffset(8,0);passwordMask.Size=UDim2.new(1,-16,1,
 passwordMask.BackgroundTransparency=1;passwordMask.Text="Password akun uji"
 passwordMask.TextColor3=Color3.fromRGB(174,164,188);passwordMask.Font=Enum.Font.Code;passwordMask.TextSize=13
 passwordMask.TextXAlignment=Enum.TextXAlignment.Left;passwordMask.TextTruncate=Enum.TextTruncate.AtEnd
-passwordMask.ZIndex=passwordBox.ZIndex+1;passwordMask.Parent=passwordBox
+-- Keep the editable TextBox above its visual mask so clicks reach the input.
+passwordMask.Position=passwordBox.Position;passwordMask.Size=passwordBox.Size
+passwordMask.BackgroundColor3=passwordBox.BackgroundColor3;passwordMask.BorderSizePixel=0
+passwordMask.ZIndex=passwordBox.ZIndex;passwordMask.Active=false;passwordMask.Selectable=false
+passwordMask.Parent=panel
+local maskPadding=Instance.new("UIPadding");maskPadding.PaddingLeft=UDim.new(0,8);maskPadding.PaddingRight=UDim.new(0,8);maskPadding.Parent=passwordMask
+passwordBox.ZIndex=passwordMask.ZIndex+1
 local confirmBox=box("",12,148,356)
 confirmBox.TextTransparency=1
-local confirmMask=passwordMask:Clone();confirmMask.Text="Ulangi password (khusus REGISTER)";confirmMask.Parent=confirmBox
+local confirmMask=passwordMask:Clone();confirmMask.Text="Ulangi password (khusus REGISTER)"
+confirmMask.Position=confirmBox.Position;confirmMask.Size=confirmBox.Size;confirmMask.Parent=panel
+confirmBox.ZIndex=confirmMask.ZIndex+1
 local loginButton=button("LOGIN",12,190,110)
 local registerButton=button("REGISTER",134,190,110)
 local logoutButton=button("LOGOUT",256,190,112)
@@ -6580,6 +6588,7 @@ local function updatePasswordMasks()
   local length=utf8.len(field.Text) or #field.Text
   if length>256 then field.Text="";length=0;show("Password maksimum 256 karakter.") end
   field.TextTransparency=passwordShown and 0 or 1
+  field.BackgroundTransparency=(not passwordShown or length==0) and 1 or 0
   mask.Visible=not passwordShown or length==0
   mask.Text=length>0 and string.rep("*",length) or placeholder
   mask.TextColor3=length>0 and Color3.new(1,1,1) or Color3.fromRGB(174,164,188)
@@ -6710,6 +6719,7 @@ local function refresh(current,silent)
 end
 connect(passwordBox:GetPropertyChangedSignal("Text"),updatePasswordMasks)
 connect(confirmBox:GetPropertyChangedSignal("Text"),updatePasswordMasks)
+updatePasswordMasks()
 connect(showPasswordButton.Activated,function()
  if token or busy then return end
  passwordShown=not passwordShown;updatePasswordMasks()
