@@ -232,16 +232,16 @@ local player=game:GetService("Players").LocalPlayer
 local gui=player:WaitForChild("PlayerGui")
 if gui:FindFirstChild("DNARadarPositionMemory") then hub.log("RADAR","Panel radar sudah terbuka. Tutup versi terpisah jika ingin memakai radar gabungan.");return end
 local screen=Instance.new("ScreenGui");screen.Name="DNARadarPositionMemory";screen.ResetOnSpawn=false;screen.DisplayOrder=1000;screen.IgnoreGuiInset=true
-local panel=Instance.new("Frame");panel.Size=UDim2.fromOffset(305,160);panel.Position=UDim2.fromOffset(10,80);panel.BackgroundColor3=Color3.fromRGB(22,22,30);panel.Parent=screen
+local panel=Instance.new("Frame");panel.Size=UDim2.fromOffset(305,160);panel.Position=UDim2.fromOffset(8,210);panel.BackgroundColor3=Color3.fromRGB(22,22,30);panel.Parent=pages.Radar
 local info=Instance.new("TextLabel");info.Size=UDim2.new(1,-45,0,80);info.Position=UDim2.fromOffset(5,3);info.TextWrapped=true;info.TextSize=12;info.BackgroundTransparency=1;info.TextColor3=Color3.new(1,1,1);info.Parent=panel
 local function button(text,x,y,w)
  local b=Instance.new("TextButton");b.Size=UDim2.fromOffset(w,30);b.Position=UDim2.fromOffset(x,y);b.Text=text;b.Parent=panel;return b
 end
-local mini=button("-",267,3,32)
+-- Embedded controls follow the main hub visibility.
 local clear=button("HAPUS SEMUA",5,86,145)
-local close=button("TUTUP",155,86,145)
+local close=button("HENTIKAN",155,86,145)
 local toggle=button("PENANDA: ON",5,123,295)
-local restore=Instance.new("TextButton");restore.Size=UDim2.fromOffset(125,35);restore.Position=UDim2.fromOffset(10,80);restore.Text="◇ RADAR";restore.Visible=false;restore.Parent=screen
+-- No separate restore button.
 local records={};local alive,visible=true,true;local epoch=0
 local function wipe()
  epoch=epoch+1
@@ -278,14 +278,13 @@ local link=workspace.DescendantAdded:Connect(function(o)
   end
  end)
 end)
-mini.Activated:Connect(function() panel.Visible=false;restore.Visible=true end)
-restore.Activated:Connect(function() panel.Visible=true;restore.Visible=false end)
+-- Navigation is handled by the hub sidebar.
 clear.Activated:Connect(wipe)
 toggle.Activated:Connect(function() visible=not visible;toggle.Text=visible and "PENANDA: ON" or "PENANDA: OFF" end)
 local render
 local function stopRadar()
  if not alive then return end
- alive=false;link:Disconnect();if render then render:Disconnect() end;wipe();screen:Destroy()
+ alive=false;link:Disconnect();if render then render:Disconnect() end;wipe();panel:Destroy();screen:Destroy()
  hub.stopRadar=nil
 end
 hub.stopRadar=stopRadar
@@ -313,9 +312,9 @@ end)
 end
 label(pages.Radar,"PENGINGAT RADAR",8,30)
 label(pages.Radar,"Buka pengingat, lalu aktifkan radar game secara manual. Posisi hasil scan tersimpan sampai kamu hapus atau tutup pengingat. Catatan lama bukan jaminan bola sekarang aman.",48,100)
-local radarLauncher=make("TextButton",{Text="BUKA PENGINGAT RADAR",Position=UDim2.fromOffset(8,160),Size=UDim2.fromOffset(414,36),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Radar)
+local radarLauncher=make("TextButton",{Text="AKTIFKAN PENGINGAT RADAR",Position=UDim2.fromOffset(8,160),Size=UDim2.fromOffset(414,36),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Radar)
 radarLauncher.Activated:Connect(licenseGuard.guard(function()
- if hub.stopRadar then hub.log("RADAR","Radar sudah berjalan. Gunakan panel atau tombol kecil RADAR.");return end
+ if hub.stopRadar then hub.log("RADAR","Radar sudah berjalan. Kontrol ada di menu Radar.");return end
  local ok,err=pcall(startRadarReminder)
  if not ok then
   if hub.stopRadar then pcall(hub.stopRadar) end
@@ -329,13 +328,12 @@ local function startMiningVisual()
 -- Only ImageTransparency on observed Rock / Cracked1 / Cracked2 under CellContainer cells.
 local gui=game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 if gui:FindFirstChild("DNAMiningCoverTest") then warn("Panel tes sudah terbuka.");return end
-local screen=Instance.new("ScreenGui");screen.Name="DNAMiningCoverTest";screen.ResetOnSpawn=false;screen.DisplayOrder=1000
-local panel=Instance.new("Frame");panel.Size=UDim2.fromOffset(300,145);panel.Position=UDim2.fromOffset(8,65);panel.BackgroundColor3=Color3.fromRGB(22,22,30);panel.Parent=screen
+local screen=Instance.new("Frame");screen.Name="DNAMiningCoverTest";screen.Size=UDim2.fromScale(1,1);screen.BackgroundTransparency=1
+local panel=Instance.new("Frame");panel.Size=UDim2.fromOffset(300,145);panel.Position=UDim2.fromOffset(8,215);panel.BackgroundColor3=Color3.fromRGB(22,22,30);panel.Parent=screen
 local status=Instance.new("TextLabel");status.Size=UDim2.new(1,-10,0,70);status.Position=UDim2.fromOffset(5,3);status.BackgroundTransparency=1;status.TextSize=12;status.TextWrapped=true;status.TextColor3=Color3.new(1,1,1);status.Parent=panel
 local toggle=Instance.new("TextButton");toggle.Text="TRANSPARANSI: OFF";toggle.Size=UDim2.fromOffset(225,30);toggle.Position=UDim2.fromOffset(5,76);toggle.Parent=panel
-local close=Instance.new("TextButton");close.Text="TUTUP";close.Size=UDim2.fromOffset(60,30);close.Position=UDim2.fromOffset(235,76);close.Parent=panel
-local mini=Instance.new("TextButton");mini.Text="MINIMIZE";mini.Size=UDim2.fromOffset(285,28);mini.Position=UDim2.fromOffset(5,111);mini.Parent=panel
-local restoreButton=Instance.new("TextButton");restoreButton.Text="TES TAMBANG";restoreButton.Size=UDim2.fromOffset(125,34);restoreButton.Position=UDim2.fromOffset(8,65);restoreButton.Visible=false;restoreButton.Parent=screen
+local close=Instance.new("TextButton");close.Text="STOP";close.Size=UDim2.fromOffset(60,30);close.Position=UDim2.fromOffset(235,76);close.Parent=panel
+-- No separate minimize or restore controls.
 local alive,on=true,false
 local mode=0
 local levels={0,0.4,0.7}
@@ -387,15 +385,14 @@ toggle.Activated:Connect(function()
   status.Text="Hanya gambar penutup. Tidak mengungkap batu yang belum tersedia. Tekan tombol untuk tingkat berikutnya."
  end
 end)
-mini.Activated:Connect(function() panel.Visible=false;restoreButton.Visible=true end)
-restoreButton.Activated:Connect(function() panel.Visible=true;restoreButton.Visible=false end)
+-- The main hub controls visibility.
 local function stopMiningVisual()
  if not alive then return end
  on=false;alive=false;restoreAll();screen:Destroy();hub.stopMiningVisual=nil
 end
 hub.stopMiningVisual=stopMiningVisual
 close.Activated:Connect(stopMiningVisual)
-screen.Parent=gui
+screen.Parent=pages.Tambang
 task.spawn(function()
  local previousRoot=nil
  while alive and screen.Parent do
@@ -415,9 +412,9 @@ end)
 end
 label(pages.Tambang,"TAMBANG | TRANSPARANSI",8,30)
 label(pages.Tambang,"Kontrol OFF / 40% / 70% untuk gambar penutup. Awalnya OFF. Tidak menambang otomatis dan tidak menemukan batu yang datanya belum muncul. Tutup kontrol untuk memulihkan nilai tersimpan.",48,110)
-local miningLauncher=make("TextButton",{Text="BUKA KONTROL TRANSPARANSI",Position=UDim2.fromOffset(8,170),Size=UDim2.fromOffset(414,36),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Tambang)
+local miningLauncher=make("TextButton",{Text="AKTIFKAN KONTROL TRANSPARANSI",Position=UDim2.fromOffset(8,170),Size=UDim2.fromOffset(414,36),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Tambang)
 miningLauncher.Activated:Connect(licenseGuard.guard(function()
- if hub.stopMiningVisual then hub.log("TAMBANG","Kontrol sudah terbuka. Gunakan panel atau tombol TES TAMBANG.");return end
+ if hub.stopMiningVisual then hub.log("TAMBANG","Kontrol sudah aktif di menu Tambang.");return end
  local ok,err=pcall(startMiningVisual)
  if not ok then
   if hub.stopMiningVisual then pcall(hub.stopMiningVisual) end
