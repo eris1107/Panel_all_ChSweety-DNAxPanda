@@ -107,7 +107,7 @@ for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection"
 end
 local stopAll=make("TextButton",{Size=UDim2.new(1,-12,0,36),Position=UDim2.new(0,6,1,-44),Text="STOP SEMUA",TextSize=13,BackgroundColor3=Color3.fromRGB(133,42,66),TextColor3=white},sidebar)
 local function stopModules()
- for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear"}) do
+ for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear","stopRadar"}) do
   if type(hub[name])=="function" then pcall(hub[name]) end
  end
  hub.log("HUB","STOP semua diminta. Tunggu proses berhenti sebelum mulai lagi.")
@@ -223,6 +223,103 @@ label(pages.Utama,"DNA by Panda | Hub V1",8,30)
 label(pages.Utama,"Auto Perfection\nCharge ambang 0.999, auto reel, delay 0–10 detik, jeda cutscene berbasis kamera. Tetap menggunakan input mouse PC.",48,90)
 label(pages.Utama,"Auto Anomaly\nAUTO awalnya OFF. Saat ON: jeda aktivitas, simpan posisi, cari Tear, Inspect sesuai durasi prompt, konfirmasi Found milikmu, lalu pulang.",145,100)
 label(pages.Utama,"Auto Anomaly menjeda mancing/Auto Klik saat bertugas. STOP membatalkan tanpa teleport/resume terlambat; PULANG MANUAL tersedia. Minimize tidak menghentikan proses. X menutup hub. Tampilan sentuh tidak menjamin auto-fishing HP bekerja.",255,100)
+
+-- Radar position reminder integrated as an optional module; original logger logic unchanged.
+local function startRadarReminder()
+-- Remembers positions observed from native green RadarHighlight only.
+-- Historical markers, not proof of current safety. No clicks, remotes or teleport.
+local player=game:GetService("Players").LocalPlayer
+local gui=player:WaitForChild("PlayerGui")
+if gui:FindFirstChild("DNARadarPositionMemory") then hub.log("RADAR","Panel radar sudah terbuka. Tutup versi terpisah jika ingin memakai radar gabungan.");return end
+local screen=Instance.new("ScreenGui");screen.Name="DNARadarPositionMemory";screen.ResetOnSpawn=false;screen.DisplayOrder=1000;screen.IgnoreGuiInset=true
+local panel=Instance.new("Frame");panel.Size=UDim2.fromOffset(305,160);panel.Position=UDim2.fromOffset(10,80);panel.BackgroundColor3=Color3.fromRGB(22,22,30);panel.Parent=screen
+local info=Instance.new("TextLabel");info.Size=UDim2.new(1,-45,0,80);info.Position=UDim2.fromOffset(5,3);info.TextWrapped=true;info.TextSize=12;info.BackgroundTransparency=1;info.TextColor3=Color3.new(1,1,1);info.Parent=panel
+local function button(text,x,y,w)
+ local b=Instance.new("TextButton");b.Size=UDim2.fromOffset(w,30);b.Position=UDim2.fromOffset(x,y);b.Text=text;b.Parent=panel;return b
+end
+local mini=button("-",267,3,32)
+local clear=button("HAPUS SEMUA",5,86,145)
+local close=button("TUTUP",155,86,145)
+local toggle=button("PENANDA: ON",5,123,295)
+local restore=Instance.new("TextButton");restore.Size=UDim2.fromOffset(125,35);restore.Position=UDim2.fromOffset(10,80);restore.Text="◇ RADAR";restore.Visible=false;restore.Parent=screen
+local records={};local alive,visible=true,true;local epoch=0
+local function wipe()
+ epoch=epoch+1
+ for _,r in ipairs(records) do r.label:Destroy() end
+ records={}
+end
+local function near(c,r,g,b) return math.abs(c.R-r)<.025 and math.abs(c.G-g)<.025 and math.abs(c.B-b)<.025 end
+local function record(h)
+ local root=workspace:FindFirstChild("HighwindMinesLocal")
+ if not root or not h.Parent or not h:IsDescendantOf(root) or h.Name~="RadarHighlight" or not h.Enabled then return false end
+ if not near(h.FillColor,.165,.886,.463) or not near(h.OutlineColor,.549,1,.686) then return false end
+ local target=h.Adornee or h.Parent
+ if not target or not target:IsDescendantOf(root) then return false end
+ local pos
+ if target:IsA("Model") then pos=target:GetPivot().Position elseif target:IsA("BasePart") then pos=target.Position end
+ if not pos then return false end
+ for _,r in ipairs(records) do
+  if r.name==target.Name and (r.position-pos).Magnitude<2 then r.at=os.clock();return true end
+ end
+ if #records>=100 then return true end
+ local label=Instance.new("TextLabel");label.AnchorPoint=Vector2.new(.5,1);label.Size=UDim2.fromOffset(190,48);label.TextSize=12;label.TextWrapped=true;label.BackgroundColor3=Color3.fromRGB(15,35,25);label.BackgroundTransparency=.15;label.TextColor3=Color3.fromRGB(160,255,180);label.Active=false;label.Visible=false;label.Parent=screen
+ table.insert(records,{name=target.Name,position=pos,at=os.clock(),label=label})
+ print("[RADAR POSITION MEMORY] Hasil scan hijau "..target.Name.." posisi="..tostring(pos)..". Posisi historis, bukan jaminan aman.")
+ return true
+end
+local link=workspace.DescendantAdded:Connect(function(o)
+ if not o:IsA("Highlight") then return end
+ local version=epoch
+ task.spawn(function()
+  for _=1,6 do
+   if not alive or not licenseGuard.allowed() or not hub.alive or version~=epoch or not o.Parent then break end
+   local ok,done=pcall(record,o);if ok and done then break end
+   task.wait(.1)
+  end
+ end)
+end)
+mini.Activated:Connect(function() panel.Visible=false;restore.Visible=true end)
+restore.Activated:Connect(function() panel.Visible=true;restore.Visible=false end)
+clear.Activated:Connect(wipe)
+toggle.Activated:Connect(function() visible=not visible;toggle.Text=visible and "PENANDA: ON" or "PENANDA: OFF" end)
+local render
+local function stopRadar()
+ if not alive then return end
+ alive=false;link:Disconnect();if render then render:Disconnect() end;wipe();screen:Destroy()
+ hub.stopRadar=nil
+end
+hub.stopRadar=stopRadar
+close.Activated:Connect(stopRadar)
+screen.Parent=gui
+render=game:GetService("RunService").RenderStepped:Connect(function()
+ if not hub.alive or not licenseGuard.allowed() then stopRadar();return end
+ local camera=workspace.CurrentCamera
+ info.Text="PENGINGAT POSISI | "..#records.." catatan\nScan radar MANUAL setelah script dibuka. Tanpa kedaluwarsa. Hapus saat pindah server/ronde atau bola berubah."
+ for _,r in ipairs(records) do
+  local show=false
+  if camera and visible then
+   local point,onScreen=camera:WorldToViewportPoint(r.position+Vector3.new(0,4,0))
+   if onScreen then
+    r.label.Position=UDim2.fromOffset(point.X,point.Y)
+    local distance=(camera.CFrame.Position-r.position).Magnitude
+    r.label.Text="◇ "..r.name.."\n"..math.floor(os.clock()-r.at).." dtk lalu | "..math.floor(distance).." stud\nPOSISI LAMA, BUKAN JAMINAN AMAN"
+    show=true
+   end
+  end
+  r.label.Visible=show
+ end
+end)
+
+end
+local radarLauncher=make("TextButton",{Text="BUKA PENGINGAT RADAR",Position=UDim2.fromOffset(8,352),Size=UDim2.fromOffset(414,28),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Utama)
+radarLauncher.Activated:Connect(licenseGuard.guard(function()
+ if hub.stopRadar then hub.log("RADAR","Radar sudah berjalan. Gunakan panel atau tombol kecil RADAR.");return end
+ local ok,err=pcall(startRadarReminder)
+ if not ok then
+  if hub.stopRadar then pcall(hub.stopRadar) end
+  hub.log("RADAR ERROR",tostring(err))
+ end
+end))
 
 -- Six explicit destinations supplied by the user. These are character-center coordinates.
 -- This menu does not change the existing Tear scan route or its reference points.
