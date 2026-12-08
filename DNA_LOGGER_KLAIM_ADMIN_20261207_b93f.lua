@@ -68,7 +68,7 @@ local sidebar=make("Frame",{Size=UDim2.new(0,155,1,-57),Position=UDim2.fromOffse
 make("UICorner",{CornerRadius=UDim.new(0,8)},sidebar)
 local content=make("Frame",{Size=UDim2.fromOffset(430,380),Position=UDim2.fromOffset(178,55),BackgroundTransparency=1},window)
 local pages={}
-for _,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Log"}) do
+for _,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Tambang","Log"}) do
     pages[name]=make("Frame",{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},content)
 end
 local hub={screen=screen,alive=true,values={},tearLoaded=false}
@@ -98,16 +98,16 @@ local function show(name)
     for key,page in pairs(pages) do page.Visible=key==name end
     for key,button in pairs(buttons) do button.BackgroundColor3=key==name and purple or soft end
 end
-for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Log"}) do
+for index,name in ipairs({"Utama","Logger DNA","Ranking Speed","Auto Perfection","Auto Klik","Tear Scan","Teleport Area","Iki Iwak","Radar","Tambang","Log"}) do
     local destination=name
-    local button=make("TextButton",{Size=UDim2.new(1,-12,0,26),Position=UDim2.fromOffset(6,8+(index-1)*30),Text=name,TextSize=13,Font=Enum.Font.Gotham,TextColor3=white,BackgroundColor3=soft,BorderSizePixel=0},sidebar)
+    local button=make("TextButton",{Size=UDim2.new(1,-12,0,24),Position=UDim2.fromOffset(6,8+(index-1)*28),Text=name,TextSize=13,Font=Enum.Font.Gotham,TextColor3=white,BackgroundColor3=soft,BorderSizePixel=0},sidebar)
     make("UICorner",{CornerRadius=UDim.new(0,6)},button)
     buttons[name]=button
     button.Activated:Connect(licenseGuard.guard(function() show(destination) end))
 end
 local stopAll=make("TextButton",{Size=UDim2.new(1,-12,0,36),Position=UDim2.new(0,6,1,-44),Text="STOP SEMUA",TextSize=13,BackgroundColor3=Color3.fromRGB(133,42,66),TextColor3=white},sidebar)
 local function stopModules()
- for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear","stopRadar"}) do
+ for _,name in ipairs({"stopLogger","stopWeather","stopSpeed","stopToast","stopClick","stopFishing","stopTear","stopRadar","stopMiningVisual"}) do
   if type(hub[name])=="function" then pcall(hub[name]) end
  end
  hub.log("HUB","STOP semua diminta. Tunggu proses berhenti sebelum mulai lagi.")
@@ -320,6 +320,108 @@ radarLauncher.Activated:Connect(licenseGuard.guard(function()
  if not ok then
   if hub.stopRadar then pcall(hub.stopRadar) end
   hub.log("RADAR ERROR",tostring(err))
+ end
+end))
+
+-- Optional local mining visual module; licensing and logger behavior retained.
+local function startMiningVisual()
+-- Local visual test only. No clicks, remotes, reward changes or mining automation.
+-- Only ImageTransparency on observed Rock / Cracked1 / Cracked2 under CellContainer cells.
+local gui=game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+if gui:FindFirstChild("DNAMiningCoverTest") then warn("Panel tes sudah terbuka.");return end
+local screen=Instance.new("ScreenGui");screen.Name="DNAMiningCoverTest";screen.ResetOnSpawn=false;screen.DisplayOrder=1000
+local panel=Instance.new("Frame");panel.Size=UDim2.fromOffset(300,145);panel.Position=UDim2.fromOffset(8,65);panel.BackgroundColor3=Color3.fromRGB(22,22,30);panel.Parent=screen
+local status=Instance.new("TextLabel");status.Size=UDim2.new(1,-10,0,70);status.Position=UDim2.fromOffset(5,3);status.BackgroundTransparency=1;status.TextSize=12;status.TextWrapped=true;status.TextColor3=Color3.new(1,1,1);status.Parent=panel
+local toggle=Instance.new("TextButton");toggle.Text="TRANSPARANSI: OFF";toggle.Size=UDim2.fromOffset(225,30);toggle.Position=UDim2.fromOffset(5,76);toggle.Parent=panel
+local close=Instance.new("TextButton");close.Text="TUTUP";close.Size=UDim2.fromOffset(60,30);close.Position=UDim2.fromOffset(235,76);close.Parent=panel
+local mini=Instance.new("TextButton");mini.Text="MINIMIZE";mini.Size=UDim2.fromOffset(285,28);mini.Position=UDim2.fromOffset(5,111);mini.Parent=panel
+local restoreButton=Instance.new("TextButton");restoreButton.Text="TES TAMBANG";restoreButton.Size=UDim2.fromOffset(125,34);restoreButton.Position=UDim2.fromOffset(8,65);restoreButton.Visible=false;restoreButton.Parent=screen
+local alive,on=true,false
+local mode=0
+local levels={0,0.4,0.7}
+local originals={}
+local function container()
+ local gameUI=gui:FindFirstChild("MiningGame")
+ local main=gameUI and gameUI:FindFirstChild("MainFrame")
+ return main and main:FindFirstChild("CellContainer")
+end
+local function restoreAll()
+ local restored=0
+ for obj,value in pairs(originals) do
+  if obj.Parent then
+   local ok=pcall(function() obj.ImageTransparency=value end)
+   if ok then restored=restored+1 end
+  end
+ end
+ originals={}
+ return restored
+end
+local function apply(root)
+ for _,obj in ipairs(root:GetDescendants()) do
+  local cell=obj.Parent
+  if obj:IsA("ImageLabel") and (obj.Name=="Rock" or obj.Name=="Cracked1" or obj.Name=="Cracked2") and cell and cell:IsA("ImageButton") and cell.Parent==root and cell.Name:match("^Cell%d+$") then
+   if originals[obj]==nil then originals[obj]=obj.ImageTransparency end
+   -- Do not toggle Visible or change click handling / damage state.
+   local alpha=originals[obj]+(1-originals[obj])*levels[mode+1]
+   if obj.ImageTransparency~=alpha then obj.ImageTransparency=alpha end
+  end
+ end
+end
+local function summary()
+ local count=0;for obj in pairs(originals) do if obj.Parent then count=count+1 end end
+ return count
+end
+status.Text="Tes visual, awalnya OFF. Buka tambang lalu ON. Belum terbukti memperlihatkan hadiah. OFF/TUTUP memulihkan gambar. Tidak menjamin diizinkan game."
+toggle.Activated:Connect(function()
+ if not hub.alive or not licenseGuard.allowed() then return end
+ local nextMode=(mode+1)%3
+ if nextMode==0 then
+  mode=0;on=false;local count=restoreAll()
+  toggle.Text="TRANSPARANSI: OFF"
+  status.Text="OFF: "..count.." gambar dipulihkan ke nilai tersimpan. Tekan lagi untuk 40%."
+ else
+  local root=container()
+  if not root then status.Text="Buka minigame tambang dahulu.";return end
+  mode=nextMode;on=true;apply(root)
+  toggle.Text="TRANSPARANSI: "..math.floor(levels[mode+1]*100).."%"
+  status.Text="Hanya gambar penutup. Tidak mengungkap batu yang belum tersedia. Tekan tombol untuk tingkat berikutnya."
+ end
+end)
+mini.Activated:Connect(function() panel.Visible=false;restoreButton.Visible=true end)
+restoreButton.Activated:Connect(function() panel.Visible=true;restoreButton.Visible=false end)
+local function stopMiningVisual()
+ if not alive then return end
+ on=false;alive=false;restoreAll();screen:Destroy();hub.stopMiningVisual=nil
+end
+hub.stopMiningVisual=stopMiningVisual
+close.Activated:Connect(stopMiningVisual)
+screen.Parent=gui
+task.spawn(function()
+ local previousRoot=nil
+ while alive and screen.Parent do
+  if not hub.alive or not licenseGuard.allowed() then stopMiningVisual();break end
+  if on then
+   local root=container()
+   if root~=previousRoot then restoreAll();previousRoot=root end
+   if root then
+    apply(root)
+    status.Text=math.floor(levels[mode+1]*100).."% | "..summary().." gambar penutup. Bukan petunjuk lokasi batu. Urutan: OFF / 40% / 70% / OFF."
+   else status.Text="ON, menunggu panel tambang. OFF untuk hentikan." end
+  else previousRoot=nil end
+  task.wait(.25)
+ end
+end)
+
+end
+label(pages.Tambang,"TAMBANG | TRANSPARANSI",8,30)
+label(pages.Tambang,"Kontrol OFF / 40% / 70% untuk gambar penutup. Awalnya OFF. Tidak menambang otomatis dan tidak menemukan batu yang datanya belum muncul. Tutup kontrol untuk memulihkan nilai tersimpan.",48,110)
+local miningLauncher=make("TextButton",{Text="BUKA KONTROL TRANSPARANSI",Position=UDim2.fromOffset(8,170),Size=UDim2.fromOffset(414,36),BackgroundColor3=purple,TextColor3=white,TextSize=12},pages.Tambang)
+miningLauncher.Activated:Connect(licenseGuard.guard(function()
+ if hub.stopMiningVisual then hub.log("TAMBANG","Kontrol sudah terbuka. Gunakan panel atau tombol TES TAMBANG.");return end
+ local ok,err=pcall(startMiningVisual)
+ if not ok then
+  if hub.stopMiningVisual then pcall(hub.stopMiningVisual) end
+  hub.log("TAMBANG ERROR",tostring(err))
  end
 end))
 
