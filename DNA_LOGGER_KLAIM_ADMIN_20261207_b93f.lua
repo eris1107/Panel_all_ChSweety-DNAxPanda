@@ -697,6 +697,7 @@ local destinations = {
     {"Cuci Ikan", 670.726, 1900.824, -5556.848},
     {"Tambang Kamboja", 59.379, 678.097, -5684.315},
     {"Cloudstone Temple", 194.129, 679.027, -5663.917}
+    {"Tempat Crafting", 5372.970, -1062.071, -1.596}
     
     }
 local areaPage = pages["Teleport Area"]
