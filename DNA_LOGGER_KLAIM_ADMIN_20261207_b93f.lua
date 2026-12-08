@@ -75,7 +75,8 @@ local hub={screen=screen,alive=true,values={},tearLoaded=false}
 local lampOff=Color3.fromRGB(100,100,110)
 local pandaLamp=make("Frame",{Name="TearStatus",Size=UDim2.fromOffset(13,13),Position=UDim2.new(1,-15,0,2),BackgroundColor3=lampOff,BorderSizePixel=0,ZIndex=5},panda)
 make("UICorner",{CornerRadius=UDim.new(1,0)},pandaLamp)
-pandaLamp.Visible=false -- Minimized hub shows only the panda icon; header status remains.
+pandaLamp.Visible=true -- Status follows the panda restore icon when minimized.
+make("UIStroke",{Color=Color3.fromRGB(255,255,255),Thickness=1.5},pandaLamp)
 local headerLamp=make("Frame",{Name="TearStatus",Size=UDim2.fromOffset(12,12),Position=UDim2.new(1,-108,0,17),BackgroundColor3=lampOff,BorderSizePixel=0},window)
 make("UICorner",{CornerRadius=UDim.new(1,0)},headerLamp)
 hub.setTearLamp=function(color)
@@ -1110,10 +1111,12 @@ local panel = make("Frame",{Name="TearModule",Size=UDim2.fromOffset(430,300),Bac
 make("UICorner",{CornerRadius=UDim.new(0,10)},panel)
 label(panel,"AUTO ANOMALY | DNA by Panda",8,28)
 local state = label(panel,"AUTO OFF. SCAN MANUAL tersedia untuk pemeriksaan awal.",40,54)
-local detail = label(panel,"SCAN MANUAL hanya mencari dan pulang. AUTO mencari, Inspect, lalu pulang.",98,46)
+local detail = label(panel,"Scan lalu pulang. TELEPORT manual tanpa Inspect/pulang otomatis. AUTO dibuka setelah screening.",98,46)
 local autoButton = make("TextButton",{Text="AUTO ANOMALY: OFF",Size=UDim2.fromOffset(414,34),Position=UDim2.fromOffset(8,150),BackgroundColor3=purple,TextColor3=white,TextSize=14},panel)
 local manualButton = make("TextButton",{Text="SCAN MANUAL (tanpa mengambil)",Size=UDim2.fromOffset(414,30),Position=UDim2.fromOffset(8,190),BackgroundColor3=soft,TextColor3=white,TextSize=12},panel)
-local homeButton = make("TextButton",{Text="PULANG MANUAL (jika dibatalkan)",Size=UDim2.fromOffset(414,28),Position=UDim2.fromOffset(8,226),BackgroundColor3=soft,TextColor3=white,TextSize=12},panel)
+local teleportButton = make("TextButton",{Text="TELEPORT TEAR TERDEKAT",Size=UDim2.fromOffset(205,28),Position=UDim2.fromOffset(8,226),BackgroundColor3=purple,TextColor3=white,TextSize=11},panel)
+local homeButton = make("TextButton",{Text="PULANG MANUAL",Size=UDim2.fromOffset(203,28),Position=UDim2.fromOffset(219,226),BackgroundColor3=soft,TextColor3=white,TextSize=12},panel)
+local screeningComplete=false
 local stopButton = make("TextButton",{Text="STOP MONITOR ANOMALY",Size=UDim2.fromOffset(414,28),Position=UDim2.fromOffset(8,260),BackgroundColor3=Color3.fromRGB(133,42,66),TextColor3=white,TextSize=12},panel)
 local running,armed,busy = true,false,false
 local generation,lastTrip,lastNotice = 0,-math.huge,-math.huge
@@ -1229,6 +1232,7 @@ hub.stopTear=function() cancel();running=false;hub.setTearLamp(nil) end
 connect(autoButton.Activated,licenseGuard.guard(function()
  if armed then cancel();return end
  if busy then say("Tunggu tugas sebelumnya berhenti dahulu.");return end
+ if not screeningComplete then say("Selesaikan SCAN MANUAL awal server dahulu sebelum mengaktifkan AUTO.");return end
  setArmed(true);say("AUTO ON. Menunggu notifikasi baru atau Tear yang terbaca.")
  local target=nearestTarget()
  if target and beginTrip then beginTrip("Tear sudah terbaca saat AUTO diaktifkan")
@@ -1247,6 +1251,27 @@ connect(homeButton.Activated,licenseGuard.guard(function()
  if (hub.fishingRunning and hub.fishingRunning()) or (hub.clickRunning and hub.clickRunning()) then say("STOP mancing / Auto Klik dahulu sebelum pulang manual.");return end
  local ok,result,why=pcall(returnHome,anchor)
  say(ok and result and "Sudah kembali. Mulai mancing secara manual jika diperlukan." or tostring(why or result))
+end))
+connect(teleportButton.Activated,licenseGuard.guard(function()
+ if busy or armed then say("Selesaikan scan / matikan AUTO dahulu untuk teleport manual.");return end
+ if not screeningComplete then say("Selesaikan SCAN MANUAL dahulu.");return end
+ if (hub.fishingRunning and hub.fishingRunning()) or (hub.clickRunning and hub.clickRunning()) then say("STOP mancing / Auto Klik dahulu sebelum teleport manual.");return end
+ local character=localPlayer.Character
+ if not aliveCharacter(character) then say("Karakter belum siap.");return end
+ local camera=W.CurrentCamera
+ if not camera or camera.CameraType==Enum.CameraType.Scriptable or UIS:GetFocusedTextBox() then say("Tunggu kamera normal / selesai mengetik.");return end
+ local target=nearestTarget(true)
+ local position=target and targetPosition(target)
+ local cached=false
+ if not position and lastFound and os.clock()-lastFound.at<120 then position=lastFound.position;cached=true end
+ if not position then say("Tear belum terbaca atau hasil scan kedaluwarsa. Jalankan SCAN MANUAL lagi.");return end
+ local root=character:FindFirstChild("HumanoidRootPart")
+ if not anchor or anchor.character~=character or not anchor.manualTeleport then
+  anchor={character=character,pivot=character:GetPivot(),rootPosition=root.Position,camera=camera,cameraFrame=camera.CFrame,cameraFocus=camera.Focus,manualTeleport=true}
+ end
+ local ok,err=pcall(function() character:PivotTo(CFrame.new(position+Vector3.new(0,3,0))) end)
+ if not ok then say("Teleport gagal: "..tostring(err));return end
+ say(cached and "Menuju lokasi hasil scan terakhir; Tear perlu dicek ulang. Inspect dan pulang dilakukan manual." or "Dipindahkan dekat Tear terdekat yang terbaca. Inspect dan pulang dilakukan manual.")
 end))
 connect(stopButton.Activated,licenseGuard.guard(function() hub.stopTear() end))
 local function localActor(prefix)
@@ -1333,7 +1358,7 @@ beginTrip=function(cause,manualOnly)
  generation=generation+1;busy=true;if not manualOnly then lastTrip=os.clock() end
  local current={character=character,generation=generation,pivot=character:GetPivot(),rootPosition=root.Position,camera=camera,cameraFrame=camera.CFrame,cameraFocus=camera.Focus,confirmed=false,collecting=false}
  current.manual=manualOnly==true
- if current.manual then lastFound=nil end
+ if current.manual then lastFound=nil;screeningComplete=false end
  job=current;anchor=current
  if current.manual then manualButton.Text="BATAL SCAN MANUAL" end
  task.spawn(function()
@@ -1426,12 +1451,13 @@ beginTrip=function(cause,manualOnly)
    end
   end
   local canResume=valid(current) and returned
+  if manualOnly and ok and canResume then screeningComplete=true end
   if job==current then job=nil;busy=false end
   if manualButton.Parent then manualButton.Text="SCAN MANUAL (tanpa mengambil)" end
   if canResume then
    if wasFishing then hub.resumeFishingAfterTear(fishToken) end
    if wasClick then hub.resumeClickAfterTear(clickToken) end
-   if manualOnly then say("HASIL SCAN: "..tostring(current.manualResult or err)..". Sudah pulang; AUTO tetap OFF.")
+   if manualOnly then say("HASIL SCAN: "..tostring(current.manualResult or err)..". Sudah pulang; AUTO tetap OFF. Gunakan TELEPORT TEAR TERDEKAT atau aktifkan AUTO setelah screening.")
    elseif ok then say("Anomaly terkonfirmasi. Sudah pulang; aktivitas sebelumnya diminta lanjut.")
    else setArmed(false);say("AUTO OFF. "..tostring(err)..". Sudah kembali ke posisi awal.") end
   elseif current.generation==generation and running then
